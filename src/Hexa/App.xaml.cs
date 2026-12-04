@@ -7,11 +7,6 @@ namespace Hexa;
 
 public partial class App : Application
 {
-    /// <summary>仮のホットキー: Ctrl+Alt+E</summary>
-    const uint HotkeyModifiers = Win32.MOD_CONTROL | Win32.MOD_ALT;
-    const uint HotkeyKey = 'E';
-    const string HotkeyName = "Ctrl+Alt+E";
-
     static readonly string LogPath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Hexa", "error.log");
 
@@ -22,6 +17,8 @@ public partial class App : Application
     /// <summary>ステータスバー右端に出す、ホットキーの案内 (登録に失敗したときはその旨)。</summary>
     public static string HotkeyHint { get; private set; } = "";
     public static bool HotkeyFailed { get; private set; }
+    /// <summary>ホットキーの案内が変わった (すべてのウィンドウに反映する)。</summary>
+    public static event Action? HotkeyChanged;
 
     public App()
     {
@@ -60,17 +57,33 @@ public partial class App : Application
         _hotkey = new HotkeyService();
         _hotkey.HotkeyPressed += () => WindowManager.ToggleOnCursorMonitor();
         _hotkey.ShowRequested += () => WindowManager.ShowOnCursorMonitor();
-        if (_hotkey.Register(HotkeyModifiers, HotkeyKey))
-        {
-            HotkeyHint = $"{HotkeyName} で表示 / 隠す";
-        }
-        else
-        {
-            HotkeyFailed = true;
-            HotkeyHint = $"{HotkeyName} を登録できませんでした (他のアプリが使用中)";
-        }
+        RestoreHotkey();
 
         WindowManager.ShowOnCursorMonitor();
+    }
+
+    /// <summary>キーを入力してもらう間は、今のホットキーを外しておく。</summary>
+    public void SuspendHotkey() => _hotkey?.Unregister();
+
+    /// <summary>保存してあるホットキーを登録する。</summary>
+    public void RestoreHotkey()
+    {
+        var s = SettingsStore.Current;
+        string name = HotkeyText.Format(s.HotkeyModifiers, s.HotkeyKey);
+        HotkeyFailed = _hotkey?.Register(s.HotkeyModifiers, s.HotkeyKey) != true;
+        HotkeyHint = HotkeyFailed ? $"{name} を登録できませんでした (他のアプリが使用中)" : $"{name} で表示 / 隠す";
+        HotkeyChanged?.Invoke();
+    }
+
+    /// <summary>新しいホットキーを登録して保存する。登録できなければ false (保存しない)。</summary>
+    public bool TryChangeHotkey(uint modifiers, uint key)
+    {
+        if (_hotkey?.Register(modifiers, key) != true) return false;
+        SettingsStore.Current.HotkeyModifiers = modifiers;
+        SettingsStore.Current.HotkeyKey = key;
+        SettingsStore.Save();
+        RestoreHotkey();
+        return true;
     }
 
     public void Shutdown()

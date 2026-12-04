@@ -109,6 +109,110 @@
                     </Grid>
                 </Grid>
             </DataTemplate>
+            <!-- 幅が狭いとき: 名前とサイズだけ (列の並びは見出しに合わせる) -->
+            <DataTemplate x:Key="FileTemplateNarrow" x:DataType="models:FileEntry">
+                <Grid ColumnSpacing="12" ColumnDefinitions="*,0,0,80" Background="Transparent"
+                      ToolTipService.ToolTip="{x:Bind Name}">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                        <FontIcon Glyph="{x:Bind Glyph}" FontSize="16">
+                            <FontIcon.Foreground>
+                                <SolidColorBrush Color="{x:Bind IconColor}" />
+                            </FontIcon.Foreground>
+                        </FontIcon>
+                        <TextBlock Grid.Column="1" Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                    </Grid>
+                    <TextBlock Grid.Column="3" Text="{x:Bind SizeText}" VerticalAlignment="Center"
+                               HorizontalAlignment="Right" TextTrimming="CharacterEllipsis"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                </Grid>
+            </DataTemplate>
+            <DataTemplate x:Key="FileTemplateWithTotalNarrow" x:DataType="models:FileEntry">
+                <Grid ColumnSpacing="12" ColumnDefinitions="*,0,0,0,90" Background="Transparent"
+                      ToolTipService.ToolTip="{x:Bind Name}">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                        <FontIcon Glyph="{x:Bind Glyph}" FontSize="16">
+                            <FontIcon.Foreground>
+                                <SolidColorBrush Color="{x:Bind IconColor}" />
+                            </FontIcon.Foreground>
+                        </FontIcon>
+                        <TextBlock Grid.Column="1" Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                    </Grid>
+                    <Grid Grid.Column="4" VerticalAlignment="Center" RowDefinitions="Auto,Auto">
+                        <TextBlock Text="{x:Bind TotalSizeText, Mode=OneWay}" HorizontalAlignment="Right"
+                                   Style="{StaticResource CaptionTextBlockStyle}" />
+                        <ProgressBar Grid.Row="1" Maximum="100" Value="{x:Bind SizeRatio, Mode=OneWay}" MinHeight="3" />
+                    </Grid>
+                </Grid>
+            </DataTemplate>
+            <!-- アイコン表示 -->
+            <DataTemplate x:Key="SmallIconTemplate" x:DataType="models:FileEntry">
+                <StackPanel Width="220" Orientation="Horizontal" Spacing="8" Background="Transparent"
+                            ToolTipService.ToolTip="{x:Bind Name}">
+                    <FontIcon Glyph="{x:Bind Glyph}" FontSize="16">
+                        <FontIcon.Foreground>
+                            <SolidColorBrush Color="{x:Bind IconColor}" />
+                        </FontIcon.Foreground>
+                    </FontIcon>
+                    <TextBlock Text="{x:Bind Name}" Width="190" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                </StackPanel>
+            </DataTemplate>
+            <DataTemplate x:Key="MediumIconTemplate" x:DataType="models:FileEntry">
+                <StackPanel Width="96" Padding="0,6" Spacing="4" Background="Transparent"
+                            ToolTipService.ToolTip="{x:Bind Name}">
+                    <Grid Width="64" Height="64">
+                        <FontIcon Glyph="{x:Bind Glyph}" FontSize="48" Opacity="{x:Bind GlyphOpacity, Mode=OneWay}">
+                            <FontIcon.Foreground>
+                                <SolidColorBrush Color="{x:Bind IconColor}" />
+                            </FontIcon.Foreground>
+                        </FontIcon>
+                        <Image Source="{x:Bind Thumbnail, Mode=OneWay}" Stretch="Uniform" />
+                    </Grid>
+                    <TextBlock Text="{x:Bind Name}" Height="36" TextWrapping="Wrap" MaxLines="2"
+                               TextTrimming="CharacterEllipsis" TextAlignment="Center" FontSize="12" />
+                </StackPanel>
+            </DataTemplate>
+            <DataTemplate x:Key="LargeIconTemplate" x:DataType="models:FileEntry">
+                <StackPanel Width="144" Padding="0,6" Spacing="4" Background="Transparent"
+                            ToolTipService.ToolTip="{x:Bind Name}">
+                    <Grid Width="128" Height="128">
+                        <FontIcon Glyph="{x:Bind Glyph}" FontSize="96" Opacity="{x:Bind GlyphOpacity, Mode=OneWay}">
+                            <FontIcon.Foreground>
+                                <SolidColorBrush Color="{x:Bind IconColor}" />
+                            </FontIcon.Foreground>
+                        </FontIcon>
+                        <Image Source="{x:Bind Thumbnail, Mode=OneWay}" Stretch="Uniform" />
+                    </Grid>
+                    <TextBlock Text="{x:Bind Name}" Height="36" TextWrapping="Wrap" MaxLines="2"
+                               TextTrimming="CharacterEllipsis" TextAlignment="Center" FontSize="12" />
+                </StackPanel>
+            </DataTemplate>
+            <DataTemplate x:Key="ExtraLargeIconTemplate" x:DataType="models:FileEntry">
+                <StackPanel Width="272" Padding="0,6" Spacing="4" Background="Transparent"
+                            ToolTipService.ToolTip="{x:Bind Name}">
+                    <Grid Width="256" Height="256">
+                        <FontIcon Glyph="{x:Bind Glyph}" FontSize="192" Opacity="{x:Bind GlyphOpacity, Mode=OneWay}">
+                            <FontIcon.Foreground>
+                                <SolidColorBrush Color="{x:Bind IconColor}" />
+                            </FontIcon.Foreground>
+                        </FontIcon>
+                        <Image Source="{x:Bind Thumbnail, Mode=OneWay}" Stretch="Uniform" />
+                    </Grid>
+                    <TextBlock Text="{x:Bind Name}" Height="36" TextWrapping="Wrap" MaxLines="2"
+                               TextTrimming="CharacterEllipsis" TextAlignment="Center" FontSize="12" />
+                </StackPanel>
+            </DataTemplate>
+
+            <Style x:Key="FileIconItemStyle" TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+                <Setter Property="Padding" Value="6,0" />
+                <Setter Property="MinWidth" Value="0" />
+                <Setter Property="MinHeight" Value="28" />
+            </Style>
+            <ItemsPanelTemplate x:Key="DetailsPanel">
+                <ItemsStackPanel />
+            </ItemsPanelTemplate>
+            <ItemsPanelTemplate x:Key="IconsPanel">
+                <ItemsWrapGrid Orientation="Horizontal" />
+            </ItemsPanelTemplate>
         </Grid.Resources>
 
         <!-- タブ (全モニターのウィンドウで同じ組。選んでいるタブはウィンドウごと) -->
@@ -164,6 +268,11 @@
                             </MenuFlyoutItem.Icon>
                         </MenuFlyoutItem>
                         <MenuFlyoutSeparator />
+                        <MenuFlyoutSubItem x:Name="ViewModeMenu" Text="表示形式">
+                            <MenuFlyoutSubItem.Icon>
+                                <FontIcon Glyph="&#xE8A9;" />
+                            </MenuFlyoutSubItem.Icon>
+                        </MenuFlyoutSubItem>
                         <ToggleMenuFlyoutItem x:Name="CompactMenu" Text="コンパクト表示" Click="CompactMenu_Click">
                             <ToggleMenuFlyoutItem.Icon>
                                 <FontIcon Glyph="&#xE8C4;" />
@@ -181,6 +290,17 @@
                                 <FontIcon Glyph="&#xEDA2;" />
                             </ToggleMenuFlyoutItem.Icon>
                         </ToggleMenuFlyoutItem>
+                        <MenuFlyoutSeparator />
+                        <MenuFlyoutSubItem x:Name="DockMenu" Text="寄せる位置 (このモニター)">
+                            <MenuFlyoutSubItem.Icon>
+                                <FontIcon Glyph="&#xE90D;" />
+                            </MenuFlyoutSubItem.Icon>
+                        </MenuFlyoutSubItem>
+                        <MenuFlyoutItem Text="ホットキーを登録…" Click="HotkeyMenu_Click">
+                            <MenuFlyoutItem.Icon>
+                                <FontIcon Glyph="&#xE765;" />
+                            </MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
                         <MenuFlyoutSeparator />
                         <MenuFlyoutItem Text="ウィンドウを隠す" Click="HideMenu_Click">
                             <MenuFlyoutItem.Icon>
@@ -259,9 +379,9 @@
                 <Grid x:Name="HeaderGrid" Margin="4,4,4,2" Padding="12,0" ColumnSpacing="12">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="140" />
-                        <ColumnDefinition Width="170" />
-                        <ColumnDefinition Width="110" />
+                        <ColumnDefinition x:Name="ModifiedColumn" Width="140" />
+                        <ColumnDefinition x:Name="TypeColumn" Width="170" />
+                        <ColumnDefinition x:Name="SizeColumn" Width="110" />
                         <ColumnDefinition x:Name="TotalColumn" Width="0" />
                     </Grid.ColumnDefinitions>
                     <Button x:Name="SortNameButton" Margin="24,0,0,0" Style="{StaticResource ColumnHeaderButtonStyle}"
@@ -276,21 +396,23 @@
                             HorizontalContentAlignment="Right" Tag="TotalSize" Click="SortHeader_Click" Content="合計サイズ" />
                 </Grid>
 
-                <ListView x:Name="FileList" Grid.Row="1" SelectionMode="Extended"
+                <!-- Background がないと、何もない所の右クリックが届かない -->
+                <ListView x:Name="FileList" Grid.Row="1" SelectionMode="Extended" Background="Transparent"
                           ItemContainerStyle="{StaticResource FileItemStyle}"
                           ItemTemplate="{StaticResource FileTemplate}"
                           DoubleTapped="FileList_DoubleTapped" KeyDown="FileList_KeyDown"
                           PreviewKeyDown="FileList_PreviewKeyDown"
                           SelectionChanged="FileList_SelectionChanged"
-                          ContextRequested="FileList_ContextRequested" />
+                          ContextRequested="FileList_ContextRequested"
+                          ContainerContentChanging="FileList_ContainerContentChanging" />
 
                 <TextBlock x:Name="EmptyText" Grid.Row="1" Margin="0,48,0,0" HorizontalAlignment="Center"
-                           Text="このフォルダーは空です。" Visibility="Collapsed"
+                           Text="このフォルダーは空です。" Visibility="Collapsed" IsHitTestVisible="False"
                            Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
 
                 <!-- プレビュー (スペース キー)。一覧の上にポップアップで出す。 -->
                 <Grid x:Name="PreviewOverlay" Grid.RowSpan="2" Visibility="Collapsed" Background="#33000000"
-                      Tapped="PreviewOverlay_Tapped" SizeChanged="PreviewOverlay_SizeChanged">
+                      Tapped="PreviewOverlay_Tapped" PreviewKeyDown="PreviewOverlay_PreviewKeyDown" SizeChanged="PreviewOverlay_SizeChanged">
                     <Border x:Name="PreviewCard" HorizontalAlignment="Center" VerticalAlignment="Center"
                             Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
                             BorderBrush="{ThemeResource SurfaceStrokeColorDefaultBrush}" BorderThickness="1"
@@ -321,8 +443,8 @@
                                     <TextBlock x:Name="PreviewText" Margin="10,8" FontFamily="Cascadia Mono, Consolas, MS Gothic"
                                                FontSize="12.5" IsTextSelectionEnabled="True" />
                                 </ScrollViewer>
-                                <MediaPlayerElement x:Name="PreviewMedia" Visibility="Collapsed"
-                                                    AreTransportControlsEnabled="True" AutoPlay="True" />
+                                <!-- 動画・音声のプレーヤーは、開くたびに作ってここに入れる -->
+                                <Grid x:Name="PreviewMediaHost" />
                                 <ScrollViewer x:Name="PreviewPagesScroll" Visibility="Collapsed">
                                     <StackPanel x:Name="PreviewPages" Spacing="10" HorizontalAlignment="Center" />
                                 </ScrollViewer>

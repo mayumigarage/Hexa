@@ -144,7 +144,25 @@ public sealed partial class MainWindow
         var menu = new MenuFlyout();
         var paste = MenuItem("貼り付け", "", () => PasteInto(folder), "Ctrl+V");
         paste.IsEnabled = FileOperations.ClipboardHasFiles();
+        var viewMenu = new MenuFlyoutSubItem { Text = "表示", Icon = new FontIcon { Glyph = "\uE8A9" } };
+        foreach (var item in ViewModeItems()) viewMenu.Items.Add(item);
+        menu.Items.Add(viewMenu);
+        menu.Items.Add(MenuItem("新しいタブで開く", "\uE8A7", () => NewTab(folder)));
+        menu.Items.Add(new MenuFlyoutSeparator());
+        // ドライブの直下は、丸ごとのコピーと圧縮を出さない (一覧のドライブと同じ)
+        bool isRoot = Path.GetDirectoryName(folder) is null;
+        if (!isRoot)
+        {
+            menu.Items.Add(MenuItem("コピー", "\uE8C8", () => ShowError(FileOperations.SetClipboardFiles(Hwnd, [folder], false))));
+        }
         menu.Items.Add(paste);
+        menu.Items.Add(MenuItem("新しいフォルダー", "", () => _ = NewFolderAsync(), "Ctrl+Shift+N"));
+        if (!isRoot)
+        {
+            var compress = new MenuFlyoutSubItem { Text = "圧縮先", Icon = new FontIcon { Glyph = "\uF012" } };
+            compress.Items.Add(MenuItem("ZIP ファイル", "", () => Compress([folder])));
+            menu.Items.Add(compress);
+        }
         menu.Items.Add(new MenuFlyoutSeparator());
         menu.Items.Add(CopyPathItem(() => [folder]));
         menu.Items.Add(PinItem([folder]));
@@ -224,23 +242,47 @@ public sealed partial class MainWindow
         if (error is null && cut) FileOperations.ClearClipboard(Hwnd);
     }
 
-    async Task RenameAsync(FileEntry entry)
+    /// <summary>Ctrl+Shift+N。名前を聞いて、開いているフォルダーに作り、作ったフォルダーを選ぶ。</summary>
+    async Task NewFolderAsync()
     {
-        var box = new TextBox { Text = entry.Name, IsSpellCheckEnabled = false, MinWidth = 360 };
+        if (_nav.IsComputer) return;
+        var tab = _nav;
+        string parent = tab.CurrentPath;
+
+        string initial = "新しいフォルダー";
+        for (int i = 2; Path.Exists(Path.Combine(parent, initial)); i++) initial = $"新しいフォルダー ({i})";
+
+        if (await AskNameAsync("新しいフォルダー", "作成", initial, initial.Length) is not { } name) return;
+        string path = Path.Combine(parent, name);
+        if (Path.Exists(path))
+        {
+            ShowError($"「{name}」は、すでにあります。");
+            return;
+        }
+
+        string? error = await FileOperations.CreateFolderAsync(Hwnd, parent, name);
+        ShowError(error);
+        if (error is not null) return;
+        NotifyFoldersChanged([parent]);
+        if (NavigationState.SamePath(parent, tab.CurrentPath)) await tab.RefreshAsync(path);
+    }
+
+    /// <summary>ファイル名を聞く。前後の空白は除く。キャンセルなら null。</summary>
+    async Task<string?> AskNameAsync(string title, string button, string initial, int selectLength)
+    {
+        var box = new TextBox { Text = initial, IsSpellCheckEnabled = false, MinWidth = 360 };
         var dialog = new ContentDialog
         {
-            Title = "名前の変更",
+            Title = title,
             Content = box,
-            PrimaryButtonText = "変更",
+            PrimaryButtonText = button,
             CloseButtonText = "キャンセル",
             DefaultButton = ContentDialogButton.Primary,
         };
         box.Loaded += (_, _) =>
         {
             box.Focus(FocusState.Programmatic);
-            // ファイルは拡張子の前までを選ぶ (Explorer と同じ)
-            int dot = entry.IsDirectory ? -1 : entry.Name.LastIndexOf('.');
-            box.Select(0, dot > 0 ? dot : entry.Name.Length);
+            box.Select(0, selectLength);
         };
         box.TextChanged += (_, _) =>
         {
@@ -248,8 +290,14 @@ public sealed partial class MainWindow
             dialog.IsPrimaryButtonEnabled = name.Length > 0 && name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0;
         };
 
-        if (await ShowDialogAsync(dialog) != ContentDialogResult.Primary) return;
-        string newName = box.Text.Trim();
+        return await ShowDialogAsync(dialog) == ContentDialogResult.Primary ? box.Text.Trim() : null;
+    }
+
+    async Task RenameAsync(FileEntry entry)
+    {
+        // ファイルは拡張子の前までを選ぶ (Explorer と同じ)
+        int dot = entry.IsDirectory ? -1 : entry.Name.LastIndexOf('.');
+        if (await AskNameAsync("名前の変更", "変更", entry.Name, dot > 0 ? dot : entry.Name.Length) is not { } newName) return;
         if (newName == entry.Name) return;
 
         string? error = await FileOperations.RenameAsync(Hwnd, entry.FullPath, newName);

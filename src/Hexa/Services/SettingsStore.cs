@@ -2,14 +2,28 @@ using System.Text.Json;
 
 namespace Hexa.Services;
 
+/// <summary>一覧の表示形式 (Explorer の「表示」に当たる)。</summary>
+public enum ViewMode { Details, SmallIcons, MediumIcons, LargeIcons, ExtraLargeIcons }
+
+/// <summary>ウィンドウを寄せる画面の端。</summary>
+public enum DockSide { Right, Left, Top, Bottom }
+
 public sealed class AppSettings
 {
+    /// <summary>モニター (位置と大きさ) ごとの、寄せる端。ないものは右。</summary>
+    public Dictionary<string, DockSide> DockSides { get; set; } = [];
+    /// <summary>表示 / 隠すのホットキー (MOD_*)。既定は Ctrl+Alt。</summary>
+    public uint HotkeyModifiers { get; set; } = 0x0001 | 0x0002;
+    /// <summary>ホットキーの仮想キー コード。既定は E。</summary>
+    public uint HotkeyKey { get; set; } = 'E';
     public List<string> Pinned { get; set; } = [];
     /// <summary>旧版の「最後に開いていたフォルダー」。Tabs が空のときだけ使う。</summary>
     public string? LastPath { get; set; }
     /// <summary>開いているタブのフォルダー (左から順に)。PC は空文字。</summary>
     public List<string> Tabs { get; set; } = [];
     public bool Compact { get; set; }
+    /// <summary>一覧の表示形式。</summary>
+    public ViewMode ViewMode { get; set; }
     public bool SidebarOpen { get; set; } = true;
     /// <summary>「合計サイズ」の列 (ストレージ解析) を出す。</summary>
     public bool ShowFolderSizes { get; set; }

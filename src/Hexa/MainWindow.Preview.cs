@@ -10,6 +10,7 @@ using Microsoft.UI.Xaml.Media.Imaging;
 using Windows.Data.Pdf;
 using Windows.Graphics.Imaging;
 using Windows.Media.Core;
+using Windows.Media.Playback;
 using Windows.Storage;
 using Windows.Storage.FileProperties;
 using Windows.Storage.Streams;
@@ -57,10 +58,7 @@ public sealed partial class MainWindow
         PreviewImage.Visibility = Visibility.Collapsed;
         PreviewText.Text = "";
         PreviewTextScroll.Visibility = Visibility.Collapsed;
-        PreviewMedia.MediaPlayer?.Pause();
-        PreviewMedia.Source = null;
-        PreviewMedia.PosterSource = null;
-        PreviewMedia.Visibility = Visibility.Collapsed;
+        ReleaseMedia();
         PreviewPages.Children.Clear();
         PreviewPagesScroll.Visibility = Visibility.Collapsed;
         PreviewList.ItemsSource = null;
@@ -209,6 +207,7 @@ public sealed partial class MainWindow
     {
         var file = await StorageFile.GetFileFromPathAsync(entry.FullPath);
         if (version != _previewVersion) return true;
+        BitmapImage? poster = null;
         if (entry.Kind == FileKind.Audio)
         {
             // アルバムのジャケットがあれば出す
@@ -217,9 +216,8 @@ public sealed partial class MainWindow
                 using var thumb = await file.GetThumbnailAsync(ThumbnailMode.MusicView, 512);
                 if (thumb is not null && thumb.Type == ThumbnailType.Image && version == _previewVersion)
                 {
-                    var poster = new BitmapImage();
+                    poster = new BitmapImage();
                     await poster.SetSourceAsync(thumb);
-                    PreviewMedia.PosterSource = poster;
                 }
             }
             catch (Exception)
@@ -227,9 +225,54 @@ public sealed partial class MainWindow
             }
         }
         if (version != _previewVersion) return true;
-        PreviewMedia.Source = MediaSource.CreateFromStorageFile(file);
-        PreviewMedia.Visibility = Visibility.Visible;
+        ShowMedia(MediaSource.CreateFromStorageFile(file), poster);
         return true;
+    }
+
+    // MediaPlayerElement を使い回すと、隠して出し直すうちに映像が真っ黒になることがあるので、毎回作り直す
+    MediaPlayerElement? _mediaElement;
+    MediaPlayer? _mediaPlayer;
+    MediaSource? _mediaSource;
+
+    void ShowMedia(MediaSource source, BitmapImage? poster)
+    {
+        _mediaSource = source;
+        _mediaPlayer = new MediaPlayer { AutoPlay = true, Source = source };
+        _mediaElement = new MediaPlayerElement { AreTransportControlsEnabled = true, PosterSource = poster };
+        _mediaElement.SetMediaPlayer(_mediaPlayer);
+        PreviewMediaHost.Children.Add(_mediaElement);
+    }
+
+    /// <summary>動画・音声のプレビュー中の ← → は、10 秒戻る・進む。使ったら true。</summary>
+    bool TrySeekMedia(KeyRoutedEventArgs e)
+    {
+        if (e.Key is not (Windows.System.VirtualKey.Left or Windows.System.VirtualKey.Right)) return false;
+        if (!IsPreviewOpen || _mediaPlayer is null) return false;
+        if (IsDown(Windows.System.VirtualKey.Control) || IsDown(Windows.System.VirtualKey.Menu)) return false;
+
+        e.Handled = true;
+        var session = _mediaPlayer.PlaybackSession;
+        if (!session.CanSeek) return true;
+        var position = session.Position + TimeSpan.FromSeconds(e.Key == Windows.System.VirtualKey.Right ? 10 : -10);
+        if (position > session.NaturalDuration) position = session.NaturalDuration;
+        session.Position = position < TimeSpan.Zero ? TimeSpan.Zero : position;
+        return true;
+    }
+
+    /// <summary>再生の操作ボタンにフォーカスがあるときの ← →。</summary>
+    void PreviewOverlay_PreviewKeyDown(object sender, KeyRoutedEventArgs e) => TrySeekMedia(e);
+
+    void ReleaseMedia()
+    {
+        if (_mediaElement is null) return;
+        _mediaPlayer?.Pause();
+        PreviewMediaHost.Children.Clear();
+        _mediaElement.SetMediaPlayer(null);
+        _mediaPlayer?.Dispose(); // ファイルを掴んだままにしない
+        _mediaSource?.Dispose();
+        _mediaElement = null;
+        _mediaPlayer = null;
+        _mediaSource = null;
     }
 
     // ---- PDF ----

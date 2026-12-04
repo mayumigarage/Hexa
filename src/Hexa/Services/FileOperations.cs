@@ -5,7 +5,7 @@ using static Hexa.Native.ShellNative;
 namespace Hexa.Services;
 
 /// <summary>
-/// ファイルを変える操作 (貼り付け・名前の変更・削除) は、Windows 標準の IFileOperation に任せる。
+/// ファイルを変える操作 (貼り付け・名前の変更・削除・フォルダーの作成) は、Windows 標準の IFileOperation に任せる。
 /// 確認・進行状況・同名の扱い・元に戻す (Explorer の Ctrl+Z) は Windows の画面がそのまま使える。
 /// 全ウィンドウが 1 つの UI スレッドを共有するので、操作は別の STA スレッドで行い、UI を止めない。
 /// </summary>
@@ -34,6 +34,10 @@ public static class FileOperations
     public static Task<string?> RenameAsync(IntPtr owner, string path, string newName) =>
         RunAsync(owner, FOF_ALLOWUNDO | FOFX_ADDUNDORECORD, "名前の変更", (op, release) =>
             op.RenameItem(CreateItem(path, release), newName, IntPtr.Zero));
+
+    public static Task<string?> CreateFolderAsync(IntPtr owner, string parent, string name) =>
+        RunAsync(owner, FOF_ALLOWUNDO | FOFX_ADDUNDORECORD, "フォルダーの作成", (op, release) =>
+            op.NewItem(CreateItem(parent, release), (uint)FileAttributes.Directory, name, null, IntPtr.Zero));
 
     /// <summary>ごみ箱へ移す。</summary>
     public static Task<string?> RecycleAsync(IntPtr owner, IReadOnlyList<string> paths) =>

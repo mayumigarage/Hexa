@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.Globalization;
 using Hexa.Native;
+using Microsoft.UI.Xaml.Media;
 using Windows.UI;
 
 namespace Hexa.Models;
@@ -29,6 +30,28 @@ public sealed class FileEntry : INotifyPropertyChanged
 
     public string Glyph => IsDrive ? FileKinds.DriveGlyph : IsDirectory ? FileKinds.FolderGlyph : FileKinds.Glyph(Kind);
     public Color IconColor => IsDrive ? FileKinds.DriveColor : IsDirectory ? FileKinds.FolderColor : FileKinds.Color(Kind);
+
+    // ---- 縮小画像 (アイコン表示) ----
+
+    ImageSource? _thumbnail;
+
+    public ImageSource? Thumbnail
+    {
+        get => _thumbnail;
+        set
+        {
+            if (ReferenceEquals(_thumbnail, value)) return;
+            _thumbnail = value;
+            Notify(nameof(Thumbnail));
+            Notify(nameof(GlyphOpacity));
+        }
+    }
+
+    /// <summary>縮小画像が出たら、下のアイコンは隠す。</summary>
+    public double GlyphOpacity => _thumbnail is null ? 1 : 0;
+
+    /// <summary>読み込みを始めた縮小画像の大きさ (px)。</summary>
+    public uint ThumbnailSize { get; set; }
 
     // ---- 合計サイズ (ストレージ解析) ----
 

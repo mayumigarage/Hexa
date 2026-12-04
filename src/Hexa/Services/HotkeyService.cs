@@ -38,8 +38,15 @@ public sealed class HotkeyService : IDisposable
     public bool Register(uint modifiers, uint virtualKey)
     {
         if (_hwnd == IntPtr.Zero) return false;
+        Unregister();
         _registered = Win32.RegisterHotKey(_hwnd, HotkeyId, modifiers | Win32.MOD_NOREPEAT, virtualKey);
         return _registered;
+    }
+
+    public void Unregister()
+    {
+        if (_registered) Win32.UnregisterHotKey(_hwnd, HotkeyId);
+        _registered = false;
     }
 
     /// <summary>すでに起動している Hexa に、ウィンドウを表示するよう伝える。</summary>
@@ -78,7 +85,7 @@ public sealed class HotkeyService : IDisposable
     public void Dispose()
     {
         if (_hwnd == IntPtr.Zero) return;
-        if (_registered) Win32.UnregisterHotKey(_hwnd, HotkeyId);
+        Unregister();
         Win32.DestroyWindow(_hwnd);
         _hwnd = IntPtr.Zero;
     }

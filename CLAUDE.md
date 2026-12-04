@@ -36,11 +36,17 @@
   - ターミナル: ウィンドウの中に組み込む。閉じたり開いたりできる。
   - ストレージ解析: 一覧に「フォルダーの合計サイズ」の列を足す形にする。
 - 解凍は、ZIPはC#標準の `System.IO.Compression`、7z / RAR などは7-Zipの `7z.dll` を同梱してHexaのプロセスの中から呼ぶ (NanaZipと同じ考え方)。(2026-12-04 承認)
+- 新しいフォルダーの作成: 何もない所の右クリックメニューと Ctrl+Shift+N。名前を聞いてから `IFileOperation` で作る。(2026-12-04 承認・実装済み)
+- 動画・音声のプレビュー中は ← → で10秒戻る・進む。(2026-12-04 承認・実装済み)
+- 一覧の表示形式: 特大・大・中・小アイコンと詳細。全ウィンドウ共通。中以上は画像などの縮小表示を出す。(2026-12-04 承認・実装済み)
 - 段階1〜3と、後の段階のファイル操作 (切り取り・コピー・貼り付け・名前の変更・削除・共有) は実装済み。(2026-12-04)
+- ホットキーは画面の「ホットキーを登録…」で変えられる(キーは1つ、既定は Ctrl+Alt+E)。(2026-12-04 承認・実装済み)
+- ウィンドウは画面の端に寄せたコンパクトな表示にする。寄せる端(右・左・上・下)はモニターごとで、既定は右。(2026-12-04 承認・実装済み)
+- 一覧の何もない所の右クリックは、開いているフォルダーの右クリックとみなし、安全な操作(新しいタブで開く、コピー、圧縮先など)を出す。切り取り・名前の変更・削除は入れない。(2026-12-04 承認・実装済み)
 
 ## ビルド
 - `dotnet build src/Hexa/Hexa.csproj` (net10.0 / Windows App SDK 2.7, 非パッケージ・自己完結)。
-- 全ウィンドウで共有するタブの組は `Services/TabSet.cs`、タブ 1 つ分のフォルダーと履歴は `Services/NavigationState.cs`、モニターごとのウィンドウは `Services/WindowManager.cs`、ホットキーは `Services/HotkeyService.cs`。
+- 全ウィンドウで共有するタブの組は `Services/TabSet.cs`、タブ 1 つ分のフォルダーと履歴は `Services/NavigationState.cs`、モニターごとのウィンドウは `Services/WindowManager.cs`、端への寄せとホットキー登録の画面は `MainWindow.Dock.cs`、ホットキーは `Services/HotkeyService.cs`。
 - 画面は `MainWindow.xaml(.cs)` と、右クリックメニュー `MainWindow.Menu.cs`、プレビュー `MainWindow.Preview.cs`、ターミナル `MainWindow.Terminal.cs` / `Controls/TerminalView.xaml(.cs)` / `Terminal/index.html`。
 - ファイル操作 (`IFileOperation`・クリップボード) は `Services/FileOperations.cs`、展開・圧縮は `Services/ArchiveService.cs` と `Native/SevenZip.cs`、変換は `Services/ConvertService.cs`、合計サイズは `Services/FolderSizeService.cs`、進み具合の表示は `Services/JobService.cs`。
 - 同梱物は `src/Hexa/ThirdParty/` (7-Zip 26.06 の 7z.dll、xterm.js 6.0.0)。

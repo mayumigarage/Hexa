@@ -8,6 +8,9 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
+using Windows.Storage;
+using Windows.Storage.FileProperties;
 using Windows.Graphics;
 using Windows.System;
 using Windows.UI.Core;
@@ -48,8 +51,10 @@ public sealed partial class MainWindow : Window
         QuickList.ItemsSource = SidebarItem.QuickAccess();
         UpdatePinnedList();
         UpdateDriveList();
-        HintText.Text = App.HotkeyHint;
-        if (App.HotkeyFailed) HintText.Foreground = new SolidColorBrush(Colors.OrangeRed);
+        UpdateHotkeyHint();
+        App.HotkeyChanged += UpdateHotkeyHint;
+        InitializeDockMenu();
+        Root.SizeChanged += Root_SizeChanged;
         JobList.ItemsSource = JobService.Jobs;
 
         foreach (var tab in _tabs.Tabs) Tabs.TabItems.Add(CreateTabItem(tab));
@@ -75,12 +80,14 @@ public sealed partial class MainWindow : Window
             SettingsStore.PinnedChanged -= SettingsStore_PinnedChanged;
             SettingsStore.ViewChanged -= SettingsStore_ViewChanged;
             FolderSizeService.Changed -= FolderSizeService_Changed;
+            App.HotkeyChanged -= UpdateHotkeyHint;
             FolderSizeService.Unwatch(this);
             ClosePreview();
             _terminal?.Dispose();
         };
 
         AddKeyboardShortcuts();
+        foreach (var item in ViewModeItems()) ViewModeMenu.Items.Add(item);
         Root.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(Root_PointerPressed), true);
 
         ApplyViewSettings();
@@ -91,16 +98,14 @@ public sealed partial class MainWindow : Window
 
     public void ShowAndActivate(DisplayArea area)
     {
-        // 別のモニターへ動かされていたら、受け持ちのモニターへ戻す
-        if (DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest).DisplayId.Value != area.DisplayId.Value)
-        {
-            PlaceOn(area);
-        }
-        if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized } presenter)
+        if (AppWindow.Presenter is OverlappedPresenter { State: not OverlappedPresenterState.Restored } presenter)
         {
             presenter.Restore();
         }
+        // 出すたびに、このモニターの決めた端へ寄せ直す
+        PlaceOn(area);
         AppWindow.Show(true);
+        SnapToEdge();
         Activate();
         Win32.ForceForeground(Hwnd);
         App.Trace($"show: foreground={Win32.GetForegroundWindow() == Hwnd}");
@@ -110,6 +115,7 @@ public sealed partial class MainWindow : Window
     public void HideWindow()
     {
         ClosePreview();
+        RememberThickness();
         AppWindow.Hide();
     }
 
@@ -119,22 +125,12 @@ public sealed partial class MainWindow : Window
         Close();
     }
 
-    void PlaceOn(DisplayArea area)
-    {
-        var work = area.WorkArea;
-        int width = Math.Min(work.Width, Math.Max(800, work.Width * 55 / 100));
-        int height = Math.Min(work.Height, Math.Max(560, work.Height * 70 / 100));
-        var rect = new RectInt32(work.X + (work.Width - width) / 2, work.Y + (work.Height - height) / 2, width, height);
-        // DPI が違うモニターへ移ると大きさが変わるので、先に移動してから大きさを決める
-        AppWindow.Move(new PointInt32(rect.X, rect.Y));
-        AppWindow.MoveAndResize(rect);
-    }
-
     void AppWindow_Closing(AppWindow sender, AppWindowClosingEventArgs args)
     {
         if (_allowClose) return;
         args.Cancel = true;
         ClosePreview();
+        RememberThickness();
         sender.Hide();
     }
 
@@ -281,12 +277,20 @@ public sealed partial class MainWindow : Window
         SidebarMenu.IsChecked = s.SidebarOpen;
         FolderSizeMenu.IsChecked = s.ShowFolderSizes;
 
-        SidebarColumn.Width = s.SidebarOpen ? new GridLength(220) : new GridLength(0);
+        ApplySidebarWidth();
         Sidebar.Visibility = s.SidebarOpen ? Visibility.Visible : Visibility.Collapsed;
 
         var fileStyle = (Style)Root.Resources[s.Compact ? "FileItemCompactStyle" : "FileItemStyle"];
         var sideStyle = (Style)Root.Resources[s.Compact ? "SidebarItemCompactStyle" : "SidebarItemStyle"];
-        FileList.ItemContainerStyle = fileStyle;
+        bool details = s.ViewMode == ViewMode.Details;
+        foreach (var item in ViewModeMenu.Items.OfType<ToggleMenuFlyoutItem>()) item.IsChecked = Equals(item.Tag, s.ViewMode);
+        var panel = (ItemsPanelTemplate)Root.Resources[details ? "DetailsPanel" : "IconsPanel"];
+        if (!ReferenceEquals(FileList.ItemsPanel, panel))
+        {
+            FileList.ItemsSource = null; // 並べ方を変える間は空にする (このあと RenderList で入れ直す)
+            FileList.ItemsPanel = panel;
+        }
+        FileList.ItemContainerStyle = details ? fileStyle : (Style)Root.Resources["FileIconItemStyle"];
         QuickList.ItemContainerStyle = sideStyle;
         PinnedList.ItemContainerStyle = sideStyle;
         DriveList.ItemContainerStyle = sideStyle;
@@ -295,9 +299,7 @@ public sealed partial class MainWindow : Window
         UpdatePinnedList();
         UpdateDriveList();
 
-        FileList.ItemTemplate = (DataTemplate)Root.Resources[s.ShowFolderSizes ? "FileTemplateWithTotal" : "FileTemplate"];
-        TotalColumn.Width = s.ShowFolderSizes ? new GridLength(170) : new GridLength(0);
-        SortTotalButton.Visibility = s.ShowFolderSizes ? Visibility.Visible : Visibility.Collapsed;
+        ApplyColumns();
         if (!s.ShowFolderSizes && _sort == SortColumn.TotalSize)
         {
             _sort = SortColumn.Name;
@@ -305,6 +307,32 @@ public sealed partial class MainWindow : Window
         }
         if (!s.ShowFolderSizes) FolderSizeService.Unwatch(this);
         UpdateSortHeaders();
+    }
+
+    void ApplySidebarWidth() =>
+        SidebarColumn.Width = new GridLength(!SettingsStore.Current.SidebarOpen ? 0 : IsNarrowWindow ? 150 : 220);
+
+    /// <summary>表示形式と幅に合わせて、行の形と見出しの列を決める。</summary>
+    void ApplyColumns()
+    {
+        var s = SettingsStore.Current;
+        bool narrow = _narrowColumns = NeedsNarrowColumns();
+        FileList.ItemTemplate = (DataTemplate)Root.Resources[s.ViewMode switch
+        {
+            ViewMode.SmallIcons => "SmallIconTemplate",
+            ViewMode.MediumIcons => "MediumIconTemplate",
+            ViewMode.LargeIcons => "LargeIconTemplate",
+            ViewMode.ExtraLargeIcons => "ExtraLargeIconTemplate",
+            _ => (s.ShowFolderSizes ? "FileTemplateWithTotal" : "FileTemplate") + (narrow ? "Narrow" : ""),
+        }];
+        // 狭いときは名前と、サイズ (合計サイズの列を出すなら合計サイズ) だけ
+        ModifiedColumn.Width = new GridLength(narrow ? 0 : 140);
+        TypeColumn.Width = new GridLength(narrow ? 0 : 170);
+        SizeColumn.Width = new GridLength(!narrow ? 110 : s.ShowFolderSizes ? 0 : 80);
+        TotalColumn.Width = new GridLength(!s.ShowFolderSizes ? 0 : narrow ? 90 : 170);
+        SortModifiedButton.Visibility = SortTypeButton.Visibility = narrow ? Visibility.Collapsed : Visibility.Visible;
+        SortSizeButton.Visibility = narrow && s.ShowFolderSizes ? Visibility.Collapsed : Visibility.Visible;
+        SortTotalButton.Visibility = s.ShowFolderSizes ? Visibility.Visible : Visibility.Collapsed;
     }
 
     void ShowState(string? selectPath)
@@ -409,6 +437,79 @@ public sealed partial class MainWindow : Window
         if (error is null) return;
         ErrorBar.Message = error;
         ErrorBar.IsOpen = true;
+    }
+
+    // ---- 表示形式 ----
+
+    /// <summary>「表示形式」の選択肢 (全ウィンドウ共通の設定)。</summary>
+    static IEnumerable<ToggleMenuFlyoutItem> ViewModeItems()
+    {
+        (ViewMode Mode, string Text)[] modes =
+        [
+            (ViewMode.ExtraLargeIcons, "特大アイコン"),
+            (ViewMode.LargeIcons, "大アイコン"),
+            (ViewMode.MediumIcons, "中アイコン"),
+            (ViewMode.SmallIcons, "小アイコン"),
+            (ViewMode.Details, "詳細"),
+        ];
+        foreach (var (mode, text) in modes)
+        {
+            var item = new ToggleMenuFlyoutItem
+            {
+                Text = text,
+                Tag = mode,
+                IsChecked = SettingsStore.Current.ViewMode == mode,
+            };
+            item.Click += (_, _) => SettingsStore.ChangeView(s => s.ViewMode = mode);
+            yield return item;
+        }
+    }
+
+    // ---- 縮小画像 (アイコン表示) ----
+
+    static readonly SemaphoreSlim ThumbnailGate = new(4);
+
+    /// <summary>画面に出る行の分だけ、縮小画像を読み込む。</summary>
+    void FileList_ContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
+    {
+        if (args.InRecycleQueue || args.Item is not FileEntry { IsDrive: false } entry) return;
+        uint size = SettingsStore.Current.ViewMode switch
+        {
+            ViewMode.MediumIcons => 64,
+            ViewMode.LargeIcons => 128,
+            ViewMode.ExtraLargeIcons => 256,
+            _ => 0,
+        };
+        if (size == 0) return;
+        size = (uint)Math.Ceiling(size * (Content.XamlRoot?.RasterizationScale ?? 1));
+        if (entry.ThumbnailSize >= size) return;
+        entry.ThumbnailSize = size;
+        _ = LoadThumbnailAsync(entry, size);
+    }
+
+    static async Task LoadThumbnailAsync(FileEntry entry, uint size)
+    {
+        await ThumbnailGate.WaitAsync();
+        try
+        {
+            IStorageItemProperties item = entry.IsDirectory
+                ? await StorageFolder.GetFolderFromPathAsync(entry.FullPath)
+                : await StorageFile.GetFileFromPathAsync(entry.FullPath);
+            using var thumb = await item.GetThumbnailAsync(ThumbnailMode.SingleItem, size, ThumbnailOptions.ResizeThumbnail);
+            // 中身の画像がないもの (アプリのアイコンだけ) は、Hexa の色付きアイコンのままにする
+            if (thumb is null || thumb.Type != ThumbnailType.Image) return;
+            var bitmap = new BitmapImage();
+            await bitmap.SetSourceAsync(thumb);
+            entry.Thumbnail = bitmap;
+        }
+        catch (Exception)
+        {
+            // 読めないもの (権限がない、消えた) はアイコンのまま
+        }
+        finally
+        {
+            ThumbnailGate.Release();
+        }
     }
 
     // ---- 並べ替え ----
@@ -583,6 +684,7 @@ public sealed partial class MainWindow : Window
     /// </summary>
     void FileList_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
+        if (TrySeekMedia(e)) return;
         if (e.Key == VirtualKey.Space && !IsDown(VirtualKey.Control) && !IsDown(VirtualKey.Menu))
         {
             e.Handled = true;
@@ -701,6 +803,7 @@ public sealed partial class MainWindow : Window
         Add(VirtualKey.L, VirtualKeyModifiers.Control, FocusAddressBox);
         Add(VirtualKey.D, VirtualKeyModifiers.Menu, FocusAddressBox);
         Add(VirtualKey.C, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, CopySelectedPaths);
+        Add(VirtualKey.N, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, () => _ = NewFolderAsync());
         Add(VirtualKey.T, VirtualKeyModifiers.Control, () => NewTab());
         Add(VirtualKey.W, VirtualKeyModifiers.Control, () => CloseTab(_nav));
         Add(VirtualKey.Tab, VirtualKeyModifiers.Control, () => SelectNeighborTab(1));
