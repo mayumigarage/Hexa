@@ -12,8 +12,8 @@ using Windows.System;
 namespace Hexa;
 
 // マウスで囲んで複数選択する (Explorer の範囲選択)。
-// 何もない所から始める。詳細表示では行が横幅いっぱいにあるので、行の名前より右の空きからも始められる。
-// 名前やアイコンの上から動かしたときは、これまでどおりドラッグ&ドロップになる。
+// 何もない所か、選んでいない項目の上から引っ張ると、範囲選択になる。
+// 選んである項目 (一度クリックして選んだもの) を引っ張ったときは、ドラッグ&ドロップ (移動・コピー) になる。
 public sealed partial class MainWindow
 {
     /// <summary>押した位置 (一覧の中の座標) と、そのときの縦のスクロール位置。押していなければ null。</summary>
@@ -21,6 +21,8 @@ public sealed partial class MainWindow
     double _marqueeStartOffset;
     bool _marqueeFromBlank;
     bool _marqueeActive;
+    /// <summary>範囲選択のために、ドラッグ&ドロップを止めている一覧。</summary>
+    ListViewBase? _marqueeDragOff;
     HashSet<FileEntry> _marqueeBase = [];
 
     void InitializeMarquee(ListView list)
@@ -28,13 +30,17 @@ public sealed partial class MainWindow
         list.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(Marquee_PointerPressed), true);
         list.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler(Marquee_PointerMoved), true);
         list.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler(Marquee_PointerReleased), true);
-        list.AddHandler(UIElement.PointerCaptureLostEvent, new PointerEventHandler((_, _) => EndMarquee()), true);
+        list.AddHandler(UIElement.PointerCaptureLostEvent, new PointerEventHandler((_, e) =>
+        {
+            // 項目が持っていたキャプチャを一覧に移したときの通知も届くので、一覧自身が失ったときだけ終える
+            if (ReferenceEquals(e.OriginalSource, list)) EndMarquee();
+        }), true);
     }
 
     /// <summary>範囲選択の枠 (選んでいる区画のもの)。</summary>
     Border MarqueeRect => _pane.Control.Marquee;
 
-    /// <summary>範囲選択を始められる位置で押された (この間は、行のドラッグ&ドロップを始めない)。</summary>
+    /// <summary>範囲選択を始められる位置で押された (この間は、項目のドラッグ&ドロップを始めない)。</summary>
     bool IsMarqueePending => _marqueeStart is not null;
 
     void Marquee_PointerPressed(object sender, PointerRoutedEventArgs e)
@@ -48,12 +54,14 @@ public sealed partial class MainWindow
         if (FindAncestor<ScrollBar>(source) is not null) return;
 
         var container = FindAncestor<ListViewItem>(source);
+        // 選んである項目の上からは始めない (ドラッグ&ドロップに任せる)。押した時点では、選択はまだ変わっていない。
+        if (container is { IsSelected: true }) return;
+
+        // 項目の上から始めるときは、一覧がドラッグ&ドロップを始めないようにする
         if (container is not null)
         {
-            // アイコン表示では項目の上からは始めない。詳細表示では、名前より右の空きからだけ始める。
-            if (_pane.Mode != ViewMode.Details) return;
-            if (FileList.ItemFromContainer(container) is not FileEntry entry) return;
-            if (e.GetCurrentPoint(container).Position.X <= NameRightEdge(container, entry) + 8) return;
+            _marqueeDragOff = FileList;
+            FileList.CanDragItems = false;
         }
 
         _marqueeStart = point.Position;
@@ -113,6 +121,8 @@ public sealed partial class MainWindow
         _marqueeActive = false;
         _marqueeBase = [];
         MarqueeRect.Visibility = Visibility.Collapsed;
+        if (_marqueeDragOff is not null) _marqueeDragOff.CanDragItems = true;
+        _marqueeDragOff = null;
     }
 
     void UpdateMarquee(Point start, Point current, double offset)
@@ -146,27 +156,4 @@ public sealed partial class MainWindow
 
     static bool RectsIntersect(Rect a, Rect b) =>
         a.Left < b.Right && b.Left < a.Right && a.Top < b.Bottom && b.Top < a.Bottom;
-
-    /// <summary>行の中で、名前の文字の右端 (行の左端からの距離)。</summary>
-    static double NameRightEdge(ListViewItem container, FileEntry entry)
-    {
-        foreach (var text in Descendants<TextBlock>(container))
-        {
-            if (text.Text != entry.Name) continue;
-            var bounds = text.TransformToVisual(container).TransformBounds(new Rect(0, 0, text.ActualWidth, text.ActualHeight));
-            return bounds.Right;
-        }
-        return 0;
-    }
-
-    static IEnumerable<T> Descendants<T>(DependencyObject root) where T : DependencyObject
-    {
-        int count = VisualTreeHelper.GetChildrenCount(root);
-        for (int i = 0; i < count; i++)
-        {
-            var child = VisualTreeHelper.GetChild(root, i);
-            if (child is T match) yield return match;
-            foreach (var nested in Descendants<T>(child)) yield return nested;
-        }
-    }
 }

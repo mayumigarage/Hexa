@@ -7,7 +7,7 @@
     <RootNamespace>Hexa</RootNamespace>
     <AssemblyName>Hexa</AssemblyName>
     <!-- 版。リリースのタグ (v1.0.0) と合わせる。アップデートはこれと GitHub Releases の最新版を比べる -->
-    <Version>1.0.0</Version>
+    <Version>1.0.1</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\Hexa.ico</ApplicationIcon>
     <Platforms>x64</Platforms>

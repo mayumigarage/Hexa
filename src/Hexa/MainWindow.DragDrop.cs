@@ -25,7 +25,7 @@ public sealed partial class MainWindow
     {
         Use(sender);
         var entries = e.Items.OfType<FileEntry>().ToList();
-        // 行の空きから動かしたときは、範囲選択にする
+        // 選んでいない項目から引っ張ったときは、範囲選択にする
         if (IsMarqueePending || entries.Count == 0 || entries.Count != e.Items.Count || entries.Any(x => x.IsDrive || x.IsRecycled))
         {
             e.Cancel = true;
