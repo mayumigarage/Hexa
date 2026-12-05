@@ -38,6 +38,9 @@ public sealed partial class MainWindow
 
     void OpenPreview(FileEntry entry)
     {
+        // パスのない項目 (スマホの中など) は中身を読めないので、プレビューしない
+        if (entry.IsShellItem) return;
+
         PreviewOverlay.Visibility = Visibility.Visible;
         _ = LoadPreviewAsync(entry);
     }
@@ -54,10 +57,12 @@ public sealed partial class MainWindow
 
     void ResetPreviewContent()
     {
+        SaveTextEdit(); // 閉じる・切り替える前に、編集した内容を保存する
+        _textEdit = null;
         PreviewImage.Source = null;
         PreviewImage.Visibility = Visibility.Collapsed;
         PreviewText.Text = "";
-        PreviewTextScroll.Visibility = Visibility.Collapsed;
+        PreviewText.Visibility = Visibility.Collapsed;
         ReleaseMedia();
         PreviewPages.Children.Clear();
         PreviewPagesScroll.Visibility = Visibility.Collapsed;
@@ -253,14 +258,17 @@ public sealed partial class MainWindow
         e.Handled = true;
         var session = _mediaPlayer.PlaybackSession;
         if (!session.CanSeek) return true;
-        var position = session.Position + TimeSpan.FromSeconds(e.Key == Windows.System.VirtualKey.Right ? 10 : -10);
+        var position = session.Position + TimeSpan.FromSeconds((e.Key == Windows.System.VirtualKey.Right ? 1 : -1) * SettingsStore.Current.MediaSeekSeconds);
         if (position > session.NaturalDuration) position = session.NaturalDuration;
         session.Position = position < TimeSpan.Zero ? TimeSpan.Zero : position;
         return true;
     }
 
-    /// <summary>再生の操作ボタンにフォーカスがあるときの ← →。</summary>
-    void PreviewOverlay_PreviewKeyDown(object sender, KeyRoutedEventArgs e) => TrySeekMedia(e);
+    /// <summary>テキストの編集中のキーと、再生の操作ボタンにフォーカスがあるときの ← →。</summary>
+    void PreviewOverlay_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (!HandleTextEditKey(e)) TrySeekMedia(e);
+    }
 
     void ReleaseMedia()
     {
@@ -350,12 +358,14 @@ public sealed partial class MainWindow
     {
         var (names, total) = await Task.Run(() =>
         {
-            var options = new EnumerationOptions { AttributesToSkip = System.IO.FileAttributes.Hidden | System.IO.FileAttributes.System, IgnoreInaccessible = true };
+            var options = new EnumerationOptions { AttributesToSkip = 0, IgnoreInaccessible = true };
+            var settings = SettingsStore.Current;
             var dirs = new List<string>();
             var files = new List<string>();
             int count = 0;
             foreach (var info in new DirectoryInfo(path).EnumerateFileSystemInfos("*", options))
             {
+                if (!settings.IsVisible(info.Attributes)) continue;
                 count++;
                 if (dirs.Count + files.Count >= MaxListItems) continue;
                 if ((info.Attributes & System.IO.FileAttributes.Directory) != 0) dirs.Add(info.Name);
@@ -387,15 +397,16 @@ public sealed partial class MainWindow
     {
         var result = await Task.Run(() => ReadText(path));
         if (version != _previewVersion) return true;
-        if (result is not var (text, truncated)) return force && ShowPreviewMessage("テキストとして表示できないファイルです。");
-        PreviewText.Text = text;
-        PreviewTextScroll.Visibility = Visibility.Visible;
-        if (truncated) AppendInfo("(最初の部分だけを表示)");
+        if (result is null) return force && ShowPreviewMessage("テキストとして表示できないファイルです。");
+        ShowPreviewText(path, result);
         return true;
     }
 
+    /// <summary>読み込んだテキスト。Editable は、全体を読めて、同じ文字コードで元のバイト列に戻せること。</summary>
+    sealed record TextContent(string Text, bool Truncated, Encoding Encoding, byte[] Preamble, bool Editable);
+
     /// <summary>先頭を読み、テキストなら文字にして返す。バイナリなら null。文字コードは BOM → UTF-8 → Shift_JIS の順に判断する。</summary>
-    static (string Text, bool Truncated)? ReadText(string path)
+    static TextContent? ReadText(string path)
     {
         byte[] buffer = new byte[TextPreviewBytes];
         int length;
@@ -424,7 +435,7 @@ public sealed partial class MainWindow
                 try
                 {
                     string text = strict.GetString(data[..(data.Length - cut)]);
-                    return (text, truncated);
+                    return new TextContent(text, truncated, strict, [], !truncated && !text.Contains(' '));
                 }
                 catch (DecoderFallbackException)
                 {
@@ -432,7 +443,9 @@ public sealed partial class MainWindow
             }
             encoding = Encoding.GetEncoding(932);
         }
-        return (encoding.GetString(data[skip..]), truncated);
+        string decoded = encoding.GetString(data[skip..]);
+        bool editable = !truncated && !decoded.Contains(' ') && data[skip..].SequenceEqual(encoding.GetBytes(decoded));
+        return new TextContent(decoded, truncated, encoding, data[..skip].ToArray(), editable);
     }
 
     // ---- その他 (Windows の縮小表示) ----

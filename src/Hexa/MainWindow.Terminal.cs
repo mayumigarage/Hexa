@@ -26,7 +26,7 @@ public sealed partial class MainWindow
         {
             if (_terminal is null)
             {
-                _terminal = new TerminalView { CurrentFolder = () => _nav.IsComputer ? null : _nav.CurrentPath };
+                _terminal = new TerminalView { CurrentFolder = () => _nav.IsVirtual ? null : _nav.CurrentPath };
                 _terminal.CloseRequested += (_, _) => SetTerminalOpen(false);
                 TerminalHost.Child = _terminal;
             }
@@ -50,7 +50,7 @@ public sealed partial class MainWindow
     {
         bool started = _terminal is not null;
         SetTerminalOpen(true);
-        if (started && !_nav.IsComputer) _terminal!.ChangeDirectory(_nav.CurrentPath);
+        if (started && !_nav.IsVirtual) _terminal!.ChangeDirectory(_nav.CurrentPath);
     }
 
     void TerminalButton_Click(object sender, RoutedEventArgs e) => SetTerminalOpen(TerminalButton.IsChecked == true);

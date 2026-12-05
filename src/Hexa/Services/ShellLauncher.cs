@@ -38,6 +38,41 @@ public static class ShellLauncher
         }
     }
 
+    static readonly HashSet<string> RunnableExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".exe", ".bat", ".cmd", ".msi", ".com", ".scr",
+    };
+
+    /// <summary>「管理者として実行」を出す種類 (プログラムと、プログラムへのショートカット)。</summary>
+    public static bool IsRunnable(string path)
+    {
+        if (RunnableExtensions.Contains(Path.GetExtension(path))) return true;
+        return ShellLink.IsShortcut(path) && ShellLink.GetTarget(path) is { } target && RunnableExtensions.Contains(Path.GetExtension(target));
+    }
+
+    /// <summary>管理者として実行する (UAC の確認が出る)。取り消しはエラーにしない。</summary>
+    public static string? RunAsAdmin(string path)
+    {
+        try
+        {
+            using var _ = Process.Start(new ProcessStartInfo(path)
+            {
+                UseShellExecute = true,
+                Verb = "runas",
+                WorkingDirectory = Path.GetDirectoryName(path) ?? "",
+            });
+            return null;
+        }
+        catch (Win32Exception ex) when (ex.NativeErrorCode == ERROR_CANCELLED)
+        {
+            return null;
+        }
+        catch (Exception ex)
+        {
+            return $"管理者として実行できませんでした: {Path.GetFileName(path)} ({ex.Message})";
+        }
+    }
+
     /// <summary>Explorer でフォルダーを開く。selectPath を渡すと、その項目を選んだ状態で開く。</summary>
     public static string? OpenInExplorer(string folder, string? selectPath)
     {
@@ -64,7 +99,8 @@ public static class ShellLauncher
     public static string? ShowProperties(IntPtr owner, IReadOnlyList<string> paths)
     {
         if (paths.Count == 0) return null;
-        if (paths.Count == 1)
+        // シェルの場所 (hexa-shell:…) は、パスでなく項目の ID で開く
+        if (paths.Count == 1 && !ShellFolders.IsShellPath(paths[0]))
         {
             return Win32.SHObjectProperties(owner, Win32.SHOP_FILEPATH, paths[0], null)
                 ? null
@@ -77,8 +113,9 @@ public static class ShellLauncher
         {
             for (int i = 0; i < paths.Count; i++)
             {
-                int hr = Win32.SHParseDisplayName(paths[i], IntPtr.Zero, out pidls[i], 0, out _);
+                int hr = Win32.SHParseDisplayName(ShellFolders.ToParsing(paths[i]), IntPtr.Zero, out pidls[i], 0, out _);
                 if (hr < 0) return $"プロパティを表示できませんでした: {paths[i]} (0x{hr:X8})";
+
             }
             int result = Win32.SHCreateShellItemArrayFromIDLists((uint)pidls.Length, pidls, out var items);
             if (result >= 0)

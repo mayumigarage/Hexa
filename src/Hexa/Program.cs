@@ -15,7 +15,9 @@ public static class Program
         using var mutex = new Mutex(initiallyOwned: true, MutexName, out bool createdNew);
         if (!createdNew)
         {
-            HotkeyService.SignalRunningInstance();
+            // パスを渡されたら (Explorer の「Hexa で開く」など)、動いている方の新しいタブで開かせる
+            var paths = ExternalPaths(args);
+            if (paths.Count == 0 || !paths.All(HotkeyService.SendPathToRunningInstance)) HotkeyService.SignalRunningInstance();
             return;
         }
 
@@ -27,4 +29,11 @@ public static class Program
             new App();
         });
     }
+
+    /// <summary>起動時に渡された、開くフォルダー (かファイル) のパス。オプション (- や / で始まるもの) は除く。</summary>
+    public static List<string> ExternalPaths(IEnumerable<string> args) =>
+        args.Select(a => a.Trim().Trim('"'))
+            .Where(a => a.Length > 0 && !a.StartsWith('-') && !(a.StartsWith('/') && !a.StartsWith("//")))
+            .ToList();
+
 }

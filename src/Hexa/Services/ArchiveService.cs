@@ -49,8 +49,10 @@ public static class ArchiveService
     /// <summary>
     /// 書庫と同じフォルダーに、書庫の名前のフォルダーを作って展開する (同名があれば別名)。
     /// askPassword は、パスワードが必要なときに呼ばれる (UI スレッドでダイアログを出して待つ)。null を返したら中止。
+    /// unwrapSingle なら、中身が 1 つだけのときはフォルダーで包まず、書庫と同じ場所に直接置く (Finder と同じ)。
     /// </summary>
-    public static async Task<string> ExtractAsync(string archivePath, Job job, Func<string, Task<string?>> askPassword)
+    public static async Task<string> ExtractAsync(string archivePath, Job job, Func<string, Task<string?>> askPassword,
+        bool unwrapSingle = false)
     {
         string parent = Path.GetDirectoryName(archivePath) ?? throw new JobException("展開先のフォルダーが分かりません");
         string destination = PathUtil.UniqueDirectory(Path.Combine(parent, BaseName(archivePath)));
@@ -99,7 +101,45 @@ public static class ArchiveService
             throw new JobException($"一部を展開できませんでした: {string.Join(", ", result.Errors.Take(3))}" +
                                    (result.Errors.Count > 3 ? $" ほか {result.Errors.Count - 3} 件" : ""));
         }
+        if (unwrapSingle && result.Rejected == 0 && Unwrap(destination, parent) is { } unwrapped)
+        {
+            message = $"{Path.GetFileName(unwrapped)} を展開しました";
+        }
         return message;
+    }
+
+    /// <summary>
+    /// 展開先の中身が 1 つだけなら parent に移して (同名があれば別名)、空になった展開先を消す。
+    /// 移した先を返す。1 つでないときや移せないときは、展開先に残したまま null。
+    /// </summary>
+    static string? Unwrap(string destination, string parent)
+    {
+        try
+        {
+            if (Directory.GetFileSystemEntries(destination) is not [var only]) return null;
+            bool isDirectory = Directory.Exists(only);
+            // 中身が展開先と同じ名前でも元の名前を使えるように、先に展開先をよける
+            string temp = Path.Combine(parent, $".hexa-{Guid.NewGuid():N}");
+            Directory.Move(destination, temp);
+            string source = Path.Combine(temp, Path.GetFileName(only));
+            string wanted = Path.Combine(parent, Path.GetFileName(only));
+            string target = isDirectory ? PathUtil.UniqueDirectory(wanted) : PathUtil.UniquePath(wanted);
+            try
+            {
+                if (isDirectory) Directory.Move(source, target);
+                else File.Move(source, target);
+            }
+            catch (Exception)
+            {
+                Directory.Move(temp, destination);
+                throw;
+            }
+            DeleteIfEmpty(temp);
+            return target;
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+        return null;
     }
 
     /// <summary>空のフォルダーなら消す (自分で作った展開先の後始末)。消したら true。</summary>

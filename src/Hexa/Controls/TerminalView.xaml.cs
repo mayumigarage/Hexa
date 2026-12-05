@@ -38,6 +38,7 @@ public sealed partial class TerminalView : UserControl, IDisposable
     {
         InitializeComponent();
         ActualThemeChanged += (_, _) => SendTheme();
+        ThemeService.Changed += SendTheme;
     }
 
     /// <summary>表示したときに呼ぶ。初回は WebView2 を用意してシェルを起動する。</summary>
@@ -211,20 +212,42 @@ public sealed partial class TerminalView : UserControl, IDisposable
     void SendTheme()
     {
         bool dark = ActualTheme == ElementTheme.Dark;
-        var theme = dark
+        var preset = ThemeService.Current;
+        var theme = !preset.IsStandard
+            ? PresetTheme(preset)
+            : dark
             ? new JsonObject
             {
-                ["background"] = "#1c1c1c", ["foreground"] = "#d6d6d6", ["cursor"] = "#d6d6d6",
+                ["background"] = "#121212", ["foreground"] = "#d6d6d6", ["cursor"] = "#d6d6d6",
                 ["selectionBackground"] = "#264f78",
             }
             : new JsonObject
             {
-                ["background"] = "#fbfbfb", ["foreground"] = "#1f1f1f", ["cursor"] = "#1f1f1f",
+                ["background"] = "#eeeeee", ["foreground"] = "#1f1f1f", ["cursor"] = "#1f1f1f",
                 ["selectionBackground"] = "#add6ff",
                 // 明るい背景で読めるよう、白と黄色を濃くする
                 ["white"] = "#6e6e6e", ["brightWhite"] = "#4a4a4a", ["yellow"] = "#946b00", ["brightYellow"] = "#a37500",
             };
         Post(new JsonObject { ["t"] = "theme", ["theme"] = theme });
+    }
+
+    /// <summary>配色プリセットに合わせた色 (背景はファイル一覧と見分けられるよう、ウィンドウの地の色)。</summary>
+    static JsonObject PresetTheme(ThemePreset p)
+    {
+        static string Hex(Windows.UI.Color c) => $"#{c.R:x2}{c.G:x2}{c.B:x2}";
+        var theme = new JsonObject
+        {
+            ["background"] = Hex(p.Background), ["foreground"] = Hex(p.Text), ["cursor"] = Hex(p.AccentText),
+            ["selectionBackground"] = Hex(p.Accent) + "55",
+        };
+        if (!p.IsDark)
+        {
+            theme["white"] = "#6e6e6e";
+            theme["brightWhite"] = "#4a4a4a";
+            theme["yellow"] = "#946b00";
+            theme["brightYellow"] = "#a37500";
+        }
+        return theme;
     }
 
     /// <summary>開いているフォルダーへ cd する (入力中の行は Ctrl+C で捨ててから)。</summary>
@@ -260,6 +283,7 @@ public sealed partial class TerminalView : UserControl, IDisposable
 
     public void Dispose()
     {
+        ThemeService.Changed -= SendTheme;
         _console?.Dispose();
         _console = null;
         try { Web.Close(); } catch { }

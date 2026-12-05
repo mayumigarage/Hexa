@@ -6,7 +6,10 @@
     <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
     <RootNamespace>Hexa</RootNamespace>
     <AssemblyName>Hexa</AssemblyName>
+    <!-- 版。リリースのタグ (v1.0.0) と合わせる。アップデートはこれと GitHub Releases の最新版を比べる -->
+    <Version>1.0.0</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\Hexa.ico</ApplicationIcon>
     <Platforms>x64</Platforms>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <UseWinUI>true</UseWinUI>
@@ -31,6 +34,9 @@
              CopyToOutputDirectory="PreserveNewest" />
     <!-- ターミナルの表示 (xterm.js 6.0.0 / addon-fit 0.11.0, MIT) -->
     <Content Include="Terminal\index.html" CopyToOutputDirectory="PreserveNewest" />
+    <!-- アプリのアイコン (ウィンドウ・タスクトレイ) -->
+    <Content Include="Assets\Hexa.ico" CopyToOutputDirectory="PreserveNewest" />
+
     <Content Include="ThirdParty\xterm\xterm.js;ThirdParty\xterm\xterm.css;ThirdParty\xterm\addon-fit.js;ThirdParty\xterm\LICENSE"
              Link="Terminal\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
